@@ -54,12 +54,33 @@ ReplaySummary replay_capture(const std::string& path, ReplayOptions options) {
                 case ApplyResult::sequence_gap:
                     ++summary.sequence_gaps;
                     break;
+                case ApplyResult::gap_requires_snapshot:
+                    ++summary.sequence_gaps;
+                    ++summary.deltas_blocked;
+                    break;
+                case ApplyResult::awaiting_snapshot:
+                    ++summary.deltas_blocked;
+                    break;
+                case ApplyResult::snapshot_applied:
+                    ++summary.snapshots_applied;
+                    break;
+                case ApplyResult::snapshot_after_gap:
+                    ++summary.sequence_gaps;
+                    ++summary.snapshots_applied;
+                    break;
+                case ApplyResult::snapshot_recovered:
+                    ++summary.snapshots_applied;
+                    ++summary.books_recovered;
+                    break;
                 case ApplyResult::duplicate_or_reordered:
                     ++summary.duplicate_or_reordered;
                     break;
                 case ApplyResult::invalid:
                     ++summary.invalid_updates;
                     break;
+            }
+            if (options.stall_every != 0 && summary.processed % options.stall_every == 0) {
+                std::this_thread::sleep_for(std::chrono::microseconds(options.stall_us));
             }
         }
     });
@@ -113,6 +134,7 @@ ReplaySummary replay_capture(const std::string& path, ReplayOptions options) {
     summary.elapsed_ns = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(finished - started).count());
     summary.active_symbols = book.active_symbols();
+    summary.stale_symbols = book.stale_symbols();
     summary.book_checksum = book.checksum();
     return summary;
 }

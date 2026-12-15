@@ -66,7 +66,7 @@ std::uint16_t ipv4_checksum(std::span<const std::byte> header) {
 }
 
 std::array<std::byte, 86> make_frame(std::uint32_t symbol, std::uint64_t sequence,
-                                     bool invalid) {
+                                     UpdateKind kind, bool invalid) {
     std::array<std::byte, 86> frame{};
     const std::array<std::uint8_t, 12> mac{
         0x02, 0x00, 0x00, 0x00, 0x00, 0x01,
@@ -106,17 +106,25 @@ std::array<std::byte, 86> make_frame(std::uint32_t symbol, std::uint64_t sequenc
     frame[payload + 2] = std::byte{'F'};
     frame[payload + 3] = std::byte{'1'};
     frame[payload + 4] = std::byte{1};
-    frame[payload + 5] = std::byte{1};  // Absolute top-of-book update.
+    frame[payload + 5] = static_cast<std::byte>(kind);
     put_be16(frame, payload + 6, 0);
     put_be64(frame, payload + 8, sequence);
     put_be32(frame, payload + 16, symbol);
 
-    const std::uint64_t bid = invalid ? 100002 : 100000 + (sequence % 1000);
-    const std::uint64_t ask = invalid ? 100001 : bid + 2;
-    put_be64(frame, payload + 20, bid);
-    put_be64(frame, payload + 28, ask);
-    put_be32(frame, payload + 36, 10 + static_cast<std::uint32_t>(sequence % 500));
-    put_be32(frame, payload + 40, 12 + static_cast<std::uint32_t>(sequence % 400));
+    const bool legacy = kind == UpdateKind::absolute;
+    const auto bid_sequence = legacy || sequence == 1 ? sequence : sequence - sequence % 2;
+    const auto ask_sequence = legacy ? sequence : sequence - (sequence % 2 == 0 ? 1 : 0);
+    const std::uint64_t bid = invalid ? 200000 : 100000 + (bid_sequence % 1000);
+    const std::uint64_t ask = invalid ? 1
+        : legacy ? bid + 2 : 102000 + (ask_sequence % 1000);
+    if (kind != UpdateKind::ask) {
+        put_be64(frame, payload + 20, bid);
+        put_be32(frame, payload + 36, 10 + static_cast<std::uint32_t>(bid_sequence % 500));
+    }
+    if (kind != UpdateKind::bid) {
+        put_be64(frame, payload + 28, ask);
+        put_be32(frame, payload + 40, 12 + static_cast<std::uint32_t>(ask_sequence % 400));
+    }
     return frame;
 }
 
@@ -138,6 +146,9 @@ void generate_capture(const std::string& path, const GeneratorOptions& options) 
     if (options.inject_invalid && options.invalid_at >= options.events) {
         throw std::invalid_argument("invalid index must be inside the generated capture");
     }
+    if (options.snapshot_every == 1) {
+        throw std::invalid_argument("snapshot interval must be at least 2");
+    }
 
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output) {
@@ -158,12 +169,21 @@ void generate_capture(const std::string& path, const GeneratorOptions& options) 
     for (std::uint64_t index = 0; index < options.events; ++index) {
         const auto symbol = static_cast<std::uint32_t>(index % options.symbols);
         auto sequence = ++sequences[symbol];
+        auto kind = UpdateKind::absolute;
+        if (options.snapshot_every != 0) {
+            kind = (sequence - 1) % options.snapshot_every == 0 ? UpdateKind::snapshot
+                : (sequence % 2 == 0 ? UpdateKind::bid : UpdateKind::ask);
+        }
         if (options.inject_gap && index == options.gap_at) {
+            if (options.snapshot_every != 0) {
+                // Omit one packet so healthy and recovered streams share the same suffix.
+                continue;
+            }
             ++sequences[symbol];
             sequence = sequences[symbol];
         }
         const auto frame = make_frame(
-            symbol, sequence, options.inject_invalid && index == options.invalid_at);
+            symbol, sequence, kind, options.inject_invalid && index == options.invalid_at);
 
         const std::uint64_t capture_ns = index * 10000ULL;
         const auto seconds = static_cast<std::uint32_t>(1700000000ULL + capture_ns / 1000000000ULL);

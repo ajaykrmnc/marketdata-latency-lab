@@ -19,7 +19,7 @@ SPSC ring, capacity 4096
    │
    ▼
 Consumer
-  sequence validation → absolute top-of-book update → latency histograms
+  sequence validation → top-of-book update or snapshot recovery → latency histograms
    │
    ▼
 Text or JSON summary
@@ -49,9 +49,9 @@ The decoder treats unsupported protocols and UDP ports as ignored traffic. Trunc
 
 TopOfBookView uses a fixed 1024-slot array. A symbol slot stores its last accepted sequence, bid/ask prices in integer ticks, sizes, and initialization state. There is no map lookup or allocation for each update.
 
-The first update observed for a symbol establishes its baseline. Later sequence numbers must increase. A number greater than the previous number plus one is a gap. A number less than or equal to the previous number is duplicate or reordered and is not applied.
+Each symbol has its own sequence watermark and validity state. A complete quote establishes the baseline. Contiguous incremental messages replace one side. A forward gap marks that symbol stale and suppresses subsequent deltas, which still advance its observed watermark. An invalid contiguous delta also marks its symbol stale.
 
-A valid gap update is applied because MDF1 carries an absolute top-of-book state. That lets this small projection recover to the latest quote immediately while still reporting that the feed had a gap. Incremental order-book deltas would not have this property; a consumer must obtain a fresh snapshot or replay from a trusted checkpoint before marking that book valid again.
+A valid snapshot at or above a stale symbol's watermark restores both sides. A healthy symbol rejects repeated or older sequence values. The active symbol count and checksum exclude stale quotes. Legacy absolute quotes continue to apply across a gap because each contains complete state. A drop at the end of a capture may have no later sequence to reveal its affected symbol, so the overall queue drop counter matters even when the active symbol count appears healthy.
 
 ## Thread ownership and counters
 

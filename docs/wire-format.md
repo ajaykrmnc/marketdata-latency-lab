@@ -24,7 +24,7 @@ All MDF1 fields use network byte order (big-endian). The message is exactly 44 b
 | --- | ---: | --- | --- |
 | 0 | 4 | Magic | ASCII MDF1 |
 | 4 | 1 | Version | 1 |
-| 5 | 1 | Message type | 1 means absolute top-of-book update |
+| 5 | 1 | Message type | 1 absolute quote, 2 bid replacement, 3 ask replacement, 4 snapshot |
 | 6 | 2 | Flags | Must be zero |
 | 8 | 8 | Sequence | Nonzero per-symbol monotonically increasing sequence |
 | 16 | 4 | Symbol ID | Unsigned integer from 0 through 1023 |
@@ -33,14 +33,14 @@ All MDF1 fields use network byte order (big-endian). The message is exactly 44 b
 | 36 | 4 | Bid size | Positive displayed quantity |
 | 40 | 4 | Ask size | Positive displayed quantity |
 
-A quote is rejected if either price or size is zero, or if bid exceeds ask. A locked quote where bid equals ask is allowed.
+A bid or ask replacement carries a positive price and size only for its own side. The unused side must encode zeros. Full quotes and snapshots carry both sides. The combined quote is rejected if its bid exceeds its ask. A locked quote is allowed.
 
-MDF1 is a small synthetic protocol, not an exchange standard. It intentionally carries absolute top-of-book state so the consumer can apply a valid later update after detecting a gap. Real exchange feeds often have different message schemas and recovery requirements.
+MDF1 sequences are per symbol. A forward gap on a delta invalidates that symbol. While stale, later deltas only advance the watermark. A valid snapshot at or above the watermark can restore the symbol. Older snapshots and repeated updates on a healthy book are ignored. A legacy absolute message carries complete state and remains directly applicable across a gap.
 
 ## Generator behavior
 
 The generator creates a little-endian classic PCAP with Ethernet/IPv4/UDP frames and one MDF1 message per packet. It interleaves symbols in a deterministic round-robin order. Each symbol has its own sequence counter.
 
-The optional zero-based gap index skips one sequence value for a symbol that has already appeared earlier in the capture. A gap index in the first symbol round is rejected because there is no prior sequence baseline to compare against. The optional invalid index creates a crossed quote. These controls make two operational conditions visible in the final counters without requiring an external capture.
+The optional zero-based gap index skips one sequence value in legacy mode. With a snapshot interval, the generator starts each symbol with a snapshot and emits alternating bid and ask replacements between snapshots. In that mode the gap index omits the packet and leaves all subsequent sequence numbers and quotes unchanged. A gap index in the first symbol round is rejected. The invalid index produces a crossing quote or side replacement.
 
 The capture timestamp advances in synthetic increments. It is useful for checking PCAP parsing, but it should not be interpreted as synchronized exchange time.

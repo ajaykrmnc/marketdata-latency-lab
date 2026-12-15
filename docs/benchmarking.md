@@ -31,7 +31,7 @@ For a fair comparison:
 2. Use the same capture file and event count.
 3. Run on the same host, power mode, and operating-system version.
 4. Report warm-up and repeat count; publish the distribution across runs.
-5. Record queue mode, symbol count, dropped events, and sequence gaps.
+5. Record queue mode, symbol count, snapshot interval, dropped events, and sequence gaps.
 6. Avoid concurrent workloads and state whether CPU affinity or isolation was used.
 7. Include compiler version and the exact command in benchmark output or notes.
 
@@ -47,6 +47,6 @@ Neither policy is universally correct. A live feed handler must consider protoco
 
 ## Result interpretation
 
-A lower p99 queue-residence result is not automatically better if the run also drops updates or skips work. Always read latency together with processed count, drop count, sequence gaps, malformed messages, and the final book checksum.
+A low queue residence result can coincide with substantial loss. Read latency together with processed count, drop count, sequence gaps, blocked deltas, recoveries, remaining stale symbols, and the final book checksum. Queue residence starts at the successful enqueue attempt. It excludes time the producer spends waiting to push a message.
 
 Do not compare a laptop synthetic replay number to a venue's published latency figure. The workload, timestamp point, hardware, load, and statistical method would differ.

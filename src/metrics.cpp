@@ -51,11 +51,15 @@ std::string format_summary(const ReplaySummary& s, bool json) {
             << "  \"ignored_port\": " << s.ignored_port << ",\n"
             << "  \"malformed\": " << s.malformed << ",\n"
             << "  \"sequence_gaps\": " << s.sequence_gaps << ",\n"
+            << "  \"deltas_blocked\": " << s.deltas_blocked << ",\n"
+            << "  \"snapshots_applied\": " << s.snapshots_applied << ",\n"
+            << "  \"books_recovered\": " << s.books_recovered << ",\n"
             << "  \"duplicate_or_reordered\": " << s.duplicate_or_reordered << ",\n"
             << "  \"invalid_updates\": " << s.invalid_updates << ",\n"
             << "  \"dropped\": " << s.dropped << ",\n"
             << "  \"producer_backpressure\": " << s.producer_backpressure << ",\n"
             << "  \"active_symbols\": " << s.active_symbols << ",\n"
+            << "  \"stale_symbols\": " << s.stale_symbols << ",\n"
             << "  \"elapsed_ns\": " << s.elapsed_ns << ",\n"
             << "  \"events_per_second\": " << rate << ",\n"
             << "  \"queue_residence_ns\": {\"p50_upper\": "
@@ -83,11 +87,15 @@ std::string format_summary(const ReplaySummary& s, bool json) {
         << "  other UDP ports ignored:  " << s.ignored_port << '\n'
         << "  malformed packets:        " << s.malformed << '\n'
         << "  sequence gaps:            " << s.sequence_gaps << '\n'
+        << "  deltas blocked:           " << s.deltas_blocked << '\n'
+        << "  full snapshots applied:   " << s.snapshots_applied << '\n'
+        << "  book recoveries:          " << s.books_recovered << '\n'
         << "  duplicate/reordered:      " << s.duplicate_or_reordered << '\n'
         << "  invalid book updates:     " << s.invalid_updates << '\n'
         << "  queue drops:              " << s.dropped << '\n'
         << "  producer backpressure:    " << s.producer_backpressure << '\n'
         << "  active symbols:           " << s.active_symbols << '\n'
+        << "  stale symbols:            " << s.stale_symbols << '\n'
         << "  replay elapsed:           " << seconds << " s\n"
         << "  processed rate:           " << rate << " events/s\n"
         << "  queue residence ns:       p50<=" << s.queue_residence.percentile_upper_bound(0.50)

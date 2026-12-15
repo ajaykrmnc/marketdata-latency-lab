@@ -15,8 +15,9 @@ namespace {
 void usage(std::ostream& out) {
     out << "Market Data Latency Lab\n"
         << "  marketdata-lab generate <capture.pcap> [--events N] [--symbols N]"
-           " [--gap-at INDEX] [--invalid-at INDEX]\n"
-        << "  marketdata-lab replay <capture.pcap> [--overflow backpressure|drop] [--json]\n";
+           " [--snapshot-every N] [--gap-at INDEX] [--invalid-at INDEX]\n"
+        << "  marketdata-lab replay <capture.pcap> [--overflow backpressure|drop]"
+           " [--stall-every N --stall-us N] [--json]\n";
 }
 
 std::uint64_t parse_u64(std::string_view value, std::string_view option) {
@@ -53,7 +54,8 @@ int main(int argc, char** argv) {
             for (int i = 3; i < argc; ++i) {
                 const std::string_view flag = argv[i];
                 if ((flag != "--events" && flag != "--symbols"
-                     && flag != "--gap-at" && flag != "--invalid-at")
+                     && flag != "--gap-at" && flag != "--invalid-at"
+                     && flag != "--snapshot-every")
                     || i + 1 >= argc) {
                     throw std::invalid_argument("unknown option or missing value: " + std::string(flag));
                 }
@@ -69,13 +71,20 @@ int main(int argc, char** argv) {
                 } else if (flag == "--gap-at") {
                     options.inject_gap = true;
                     options.gap_at = parse_u64(value, flag);
+                } else if (flag == "--snapshot-every") {
+                    options.snapshot_every = parse_u64(value, flag);
+                    if (options.snapshot_every < 2) {
+                        throw std::invalid_argument("--snapshot-every must be at least 2");
+                    }
                 } else {
                     options.inject_invalid = true;
                     options.invalid_at = parse_u64(value, flag);
                 }
             }
             marketlab::generate_capture(path, options);
-            std::cout << "Generated " << options.events << " events across "
+            const auto written = options.snapshot_every != 0 && options.inject_gap
+                ? options.events - 1 : options.events;
+            std::cout << "Generated " << written << " events across "
                       << options.symbols << " symbols in " << path << '\n';
             return 0;
         }
@@ -99,9 +108,24 @@ int main(int argc, char** argv) {
                 }
                 continue;
             }
+            if ((flag == "--stall-every" || flag == "--stall-us") && i + 1 < argc) {
+                const auto value = parse_u64(argv[++i], flag);
+                if (value == 0 || (flag == "--stall-us" && value > 1'000'000)) {
+                    throw std::invalid_argument("stall options must be positive and at most 1 second per stall");
+                }
+                if (flag == "--stall-every") {
+                    options.stall_every = value;
+                } else {
+                    options.stall_us = value;
+                }
+                continue;
+            }
             throw std::invalid_argument("unknown or incomplete replay option: " + std::string(flag));
         }
 
+        if ((options.stall_every == 0) != (options.stall_us == 0)) {
+            throw std::invalid_argument("--stall-every and --stall-us must be used together");
+        }
         const auto summary = marketlab::replay_capture(path, options);
         std::cout << marketlab::format_summary(summary, json);
         return summary.malformed == 0 && summary.invalid_updates == 0 ? 0 : 1;

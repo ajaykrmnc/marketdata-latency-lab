@@ -12,6 +12,7 @@ class TopOfBookView {
 public:
     [[nodiscard]] ApplyResult apply(const MarketUpdate& update) noexcept;
     [[nodiscard]] std::size_t active_symbols() const noexcept;
+    [[nodiscard]] std::size_t stale_symbols() const noexcept;
     [[nodiscard]] std::uint64_t checksum() const noexcept;
 
 private:

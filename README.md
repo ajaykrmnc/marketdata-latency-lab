@@ -1,6 +1,6 @@
 # Market Data Latency Lab
 
-A portable C++20 infrastructure project for replaying Ethernet/IPv4/UDP market-data captures through a bounded single-producer/single-consumer pipeline. It checks sequence integrity, maintains a small top-of-book view, and reports software queue-residence and processing latency distributions.
+A C++20 market data replay engine that decodes Ethernet/IPv4/UDP captures, passes updates through a bounded SPSC ring, and reconstructs a per-symbol top of book. Incremental replay detects sequence gaps, suppresses updates to stale symbols, and resumes from sequenced snapshots. The benchmark reports software latency tails, queue drops, and recovery outcomes.
 
 This is a systems and measurement lab, not a trading strategy or exchange simulator. It uses synthetic data and an explicitly documented feed format. It does not claim NIC-to-application, exchange-to-application, or production HFT latency.
 
@@ -60,7 +60,31 @@ Use drop-new mode to observe what happens when a producer refuses to wait for ri
 ./build/marketdata-lab replay build/demo.pcap --overflow drop
 ~~~
 
-The default backpressure mode preserves decoded messages by yielding until the consumer frees a slot. Drop-new mode discards an event only when the ring is full. Any resulting sequence gap is reported by the consumer.
+The default backpressure mode preserves decoded messages by yielding until the consumer frees a slot. Drop-new mode discards an event only when the ring is full. A later sequence jump can expose the loss. Queue drops are counted even when the capture ends before another update arrives.
+
+## Reproduce recovery and queue overload
+
+Generate clean and lossy versions of the same incremental workload. Each symbol starts with a snapshot and gets another every 64 sequence values. The lossy capture omits packet 500.
+
+~~~sh
+./build/marketdata-lab generate build/clean.pcap --events 200000 --symbols 32 --snapshot-every 64
+./build/marketdata-lab generate build/loss.pcap --events 200000 --symbols 32 --snapshot-every 64 --gap-at 500
+./build/marketdata-lab replay build/clean.pcap --json
+./build/marketdata-lab replay build/loss.pcap --json
+~~~
+
+The lossy stream should show one detected gap, 48 blocked deltas, one recovery, and the same final checksum as the clean stream. A capture that ends before recovery reports the affected symbol as stale and excludes it from the active book checksum.
+
+Hold the consumer for 2 ms every 2,048 processed events and compare both queue policies on the same input:
+
+~~~sh
+for mode in backpressure drop; do
+  ./build/marketdata-lab replay build/clean.pcap --overflow "$mode" --stall-every 2048 --stall-us 2000 --json
+done
+ctest --test-dir build --output-on-failure
+~~~
+
+Read p99 and p99.9 queue residence alongside drops, recoveries, and remaining stale symbols. The stall is a requested software sleep and actual duration depends on the scheduler. [Recorded replay and overload results](docs/results.md) include the workload and measured tradeoff.
 
 ## Measurement contract
 
@@ -79,7 +103,7 @@ Percentiles are approximate upper bounds from a 64-bucket logarithmic histogram.
 - [Interview walkthrough](docs/interview-walkthrough.md) gives a truthful demo script and discussion prompts.
 - [References](docs/references.md) links to Linux kernel and DPDK primary documentation.
 
-The consumer applies absolute top-of-book updates, not incremental order-by-order deltas. After a sequence gap, a valid absolute update replaces the latest quote while the gap remains visible in metrics. A real incremental feed would require snapshot recovery before trusting the reconstructed book.
+The incremental feed replaces one side of the top of book at a time. A forward gap makes that symbol stale. While stale, deltas advance the observed sequence watermark without changing the quote. An explicit snapshot at or above the watermark installs both sides. Legacy absolute-only captures still accept a later complete quote after a gap.
 
 ## Deliberate limits
 

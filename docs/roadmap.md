@@ -6,7 +6,7 @@ The current implementation intentionally stops at offline replay and a small bou
 
 Add PCAPNG, IPv6, robust VLAN stacks, and protocol-specific parsers behind explicit interfaces. Add capture fixtures from a documented public protocol or a generated exchange-native subset. Define checksum policy and precise malformed-packet categories.
 
-For incremental order-book feeds, add snapshot recovery. Track book validity per symbol; after a sequence gap, stop publishing that symbol's state until a trusted snapshot and replay sequence restore continuity. Absolute top-of-book updates in MDF1 do not model this recovery problem.
+Extend the offline per-symbol snapshot model to a separate snapshot and retransmission source. Define how to buffer live deltas while a snapshot is in flight, replay a contiguous suffix, and detect gaps at the feed or channel level.
 
 ## 2. Strengthen metrics and benchmark method
 

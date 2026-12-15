@@ -98,9 +98,11 @@ DecodeResult decode_packet(const CapturePacket& packet) {
     }
 
     const auto payload = bytes.subspan(payload_offset, payload_length);
+    const auto kind = u8(payload, 5);
     if (u8(payload, 0) != 'M' || u8(payload, 1) != 'D'
         || u8(payload, 2) != 'F' || u8(payload, 3) != '1'
-        || u8(payload, 4) != 1 || u8(payload, 5) != 1 || be16(payload, 6) != 0) {
+        || u8(payload, 4) != 1 || kind < static_cast<std::uint8_t>(UpdateKind::absolute)
+        || kind > static_cast<std::uint8_t>(UpdateKind::snapshot) || be16(payload, 6) != 0) {
         return malformed();
     }
 
@@ -112,7 +114,10 @@ DecodeResult decode_packet(const CapturePacket& packet) {
     update.ask_price_ticks = be64(payload, 28);
     update.bid_size = be32(payload, 36);
     update.ask_size = be32(payload, 40);
-    if (update.sequence == 0 || update.symbol_id >= kMaxSymbols) {
+    update.kind = static_cast<UpdateKind>(kind);
+    if (update.sequence == 0 || update.symbol_id >= kMaxSymbols
+        || (update.kind == UpdateKind::bid && (update.ask_price_ticks != 0 || update.ask_size != 0))
+        || (update.kind == UpdateKind::ask && (update.bid_price_ticks != 0 || update.bid_size != 0))) {
         return malformed();
     }
     return {DecodeStatus::decoded, update};

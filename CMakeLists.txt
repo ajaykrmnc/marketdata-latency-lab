@@ -32,6 +32,13 @@ target_compile_options(marketdata-lab PRIVATE
 )
 target_link_libraries(marketdata-lab PRIVATE marketlab_core)
 
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(book-recovery-test tests/book_recovery.cpp)
+    target_link_libraries(book-recovery-test PRIVATE marketlab_core)
+    add_test(NAME book_recovery COMMAND book-recovery-test)
+endif()
+
 if(MARKETLAB_ENABLE_ASAN)
     target_compile_options(marketlab_core PUBLIC -fsanitize=address -fno-omit-frame-pointer)
     target_link_options(marketlab_core PUBLIC -fsanitize=address)

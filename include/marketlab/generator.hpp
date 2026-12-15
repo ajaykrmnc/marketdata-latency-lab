@@ -12,6 +12,7 @@ struct GeneratorOptions {
     bool inject_gap{};
     std::uint64_t invalid_at{};
     bool inject_invalid{};
+    std::uint64_t snapshot_every{};
 };
 
 void generate_capture(const std::string& path, const GeneratorOptions& options);

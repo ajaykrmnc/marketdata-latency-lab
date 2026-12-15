@@ -28,12 +28,16 @@ struct ReplaySummary {
     std::uint64_t malformed{};
     std::uint64_t processed{};
     std::uint64_t sequence_gaps{};
+    std::uint64_t deltas_blocked{};
+    std::uint64_t snapshots_applied{};
+    std::uint64_t books_recovered{};
     std::uint64_t duplicate_or_reordered{};
     std::uint64_t invalid_updates{};
     std::uint64_t dropped{};
     std::uint64_t producer_backpressure{};
     std::uint64_t elapsed_ns{};
     std::uint64_t active_symbols{};
+    std::uint64_t stale_symbols{};
     std::uint64_t book_checksum{};
     LogHistogram queue_residence;
     LogHistogram apply_time;
